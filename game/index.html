@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lanternmere — the dusk maze</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='9' y='6' width='14' height='20' rx='3' fill='%2333333e'/%3E%3Crect x='13' y='11' width='6' height='10' fill='%23ffb340'/%3E%3C/svg%3E">
+<style>
+  /* Lanternmere page shell: deep dusk backdrop, a brass-and-parchment HUD,
+     the hedge maze on the left and the keeper's parchment map on the right. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+    background:
+      radial-gradient(1100px 620px at 22% -8%, #3b2a5e 0%, transparent 60%),
+      radial-gradient(900px 560px at 96% 110%, #123a3a 0%, transparent 55%),
+      linear-gradient(168deg, #171233 0%, #1d1740 46%, #0d1f2b 100%);
+    color: #f3e9d2;
+    min-height: 100vh;
+    padding: 14px 18px 10px;
+    overflow-x: hidden;
+  }
+  #app { max-width: 1264px; margin: 0 auto; }
+  header#hud {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    padding: 8px 16px 10px;
+    background: linear-gradient(180deg, rgba(46,32,74,.92), rgba(30,21,54,.92));
+    border: 1px solid #6d5320; border-radius: 14px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,214,140,.25);
+  }
+  #title-block { min-width: 230px; }
+  #game-title { font-size: 30px; letter-spacing: .14em; color: #ffd98a; line-height: 1; }
+  #game-subtitle { font-size: 13px; font-style: italic; color: #c9b8e8; margin-top: 3px; letter-spacing: .06em; }
+  .hud-stat { text-align: center; min-width: 86px; }
+  .hud-stat .label { font-size: 11px; letter-spacing: .22em; color: #b7a6d9; text-transform: uppercase; }
+  .hud-stat .value { font-size: 27px; color: #fff3d6; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  #beacon-icons { font-size: 24px; letter-spacing: 6px; line-height: 1.2; }
+  #beacon-icons .lit { color: #ffb340; text-shadow: 0 0 10px #ff9a1f, 0 0 22px rgba(255,154,31,.6); }
+  #beacon-icons .unlit { color: #554a73; }
+  #objective {
+    flex: 1 1 240px; font-size: 15.5px; line-height: 1.35; color: #ffe9bb;
+    border-left: 1px solid rgba(255,217,138,.35); padding-left: 16px;
+  }
+  main#stage { display: flex; gap: 16px; margin-top: 14px; align-items: stretch; }
+  #maze-frame {
+    position: relative; flex: 0 0 auto;
+    border: 2px solid #6d5320; border-radius: 16px; overflow: hidden;
+    box-shadow: 0 14px 40px rgba(0,0,0,.55), inset 0 0 0 4px rgba(20,12,40,.6);
+    background: #101c2a;
+  }
+  canvas#maze-canvas { display: block; }
+  aside#side-panel {
+    flex: 1 1 auto; min-width: 300px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .parchment {
+    background:
+      radial-gradient(420px 200px at 50% 0%, rgba(255,246,214,.9), transparent 70%),
+      linear-gradient(175deg, #eeddab 0%, #e2cb8f 55%, #d3b878 100%);
+    color: #4a3418; border: 1px solid #a07c34; border-radius: 12px;
+    box-shadow: 0 10px 28px rgba(0,0,0,.45), inset 0 0 34px rgba(146,104,38,.35);
+    padding: 12px 14px;
+  }
+  .parchment h2 { font-size: 15px; letter-spacing: .2em; text-transform: uppercase; color: #6b4a14; }
+  .parchment .small { font-size: 13px; font-style: italic; color: #7a5a24; margin-top: 2px; }
+  canvas#map-canvas { display: block; margin: 8px auto 2px; }
+  #map-legend { display: flex; justify-content: space-between; font-size: 12.5px; color: #6b4a14; margin-top: 6px; }
+  #controls { display: flex; flex-direction: column; gap: 10px; }
+  .button-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    font-family: inherit; font-size: 15px; cursor: pointer;
+    color: #ffe9bb; background: linear-gradient(180deg, #43306e, #2c1e4e);
+    border: 1px solid #8a6a2a; border-radius: 10px; padding: 8px 14px;
+    box-shadow: 0 3px 10px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,214,140,.3);
+  }
+  button:hover { background: linear-gradient(180deg, #513a84, #382661); }
+  button.active { background: linear-gradient(180deg, #a8741c, #7c5410); color: #fff7e0; border-color: #ffd98a; }
+  button:disabled { opacity: .45; cursor: default; }
+  #how-to { font-size: 14px; line-height: 1.5; color: #d9cbf2; }
+  #how-to b { color: #ffd98a; font-weight: normal; }
+  kbd {
+    font-family: inherit; background: #2c1e4e; border: 1px solid #8a6a2a; border-bottom-width: 3px;
+    border-radius: 5px; padding: 0 6px; font-size: 13px; color: #ffe9bb;
+  }
+  .overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(640px 420px at 50% 42%, rgba(24,16,52,.55), rgba(10,6,28,.86));
+    z-index: 5;
+  }
+  .overlay[hidden] { display: none; }
+  .overlay-card {
+    text-align: center; max-width: 560px; padding: 30px 40px;
+    background: linear-gradient(180deg, rgba(52,36,88,.96), rgba(32,22,60,.96));
+    border: 1px solid #a07c34; border-radius: 18px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,214,140,.35);
+  }
+  .overlay-card h1 { font-size: 44px; letter-spacing: .16em; color: #ffd98a; }
+  .overlay-card h2 { font-size: 30px; letter-spacing: .1em; color: #ffd98a; }
+  .overlay-card p { font-size: 16.5px; line-height: 1.55; color: #e8dcff; margin: 12px 0; }
+  .overlay-card .big-button { font-size: 19px; padding: 12px 30px; margin-top: 8px; }
+  #win-grade { font-size: 84px; color: #ffb340; text-shadow: 0 0 26px rgba(255,154,31,.75); line-height: 1; }
+  #win-stats { font-size: 19px; color: #fff3d6; font-variant-numeric: tabular-nums; }
+  footer { text-align: center; font-size: 12.5px; color: #8d7cb8; margin-top: 10px; font-style: italic; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div id="title-block">
+      <div id="game-title">LANTERNMERE</div>
+      <div id="game-subtitle">the dusk maze &middot; <span id="garden-name">Garden I — Violet Dusk</span></div>
+    </div>
+    <div class="hud-stat"><div class="label">Time</div><div class="value" id="hud-timer">0:00.0</div></div>
+    <div class="hud-stat"><div class="label">Steps</div><div class="value" id="hud-steps">0</div></div>
+    <div class="hud-stat"><div class="label">Beacons</div><div id="beacon-icons"></div></div>
+    <div class="hud-stat"><div class="label">Mapped</div><div class="value" id="hud-mapped">0%</div></div>
+    <div id="objective">Light the 4 dusk beacons to unchain the exit gate, then slip out before full dark.</div>
+  </header>
+
+  <main id="stage">
+    <div id="maze-frame">
+      <canvas id="maze-canvas" width="872" height="640"></canvas>
+      <div class="overlay" id="title-overlay">
+        <div class="overlay-card">
+          <h1>LANTERNMERE</h1>
+          <p>You keep the lanterns of a flooded hedge maze. Four dusk beacons
+             have gone out, and the exit gate is chained until they burn again.</p>
+          <p>Walk with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys,
+             or click any path and your keeper will find the way. Your parchment
+             map only fills where your lantern has been.</p>
+          <p>Every run is timed and counted. A hint trail costs +10 seconds.</p>
+          <button class="big-button" id="start-button">Light the lantern</button>
+        </div>
+      </div>
+      <div class="overlay" id="win-overlay" hidden>
+        <div class="overlay-card">
+          <h2>OUT BEFORE DARK</h2>
+          <div id="win-grade">S</div>
+          <p id="win-stats"></p>
+          <p id="win-note"></p>
+          <button class="big-button" id="next-garden-button">Next garden</button>
+          <button class="big-button" id="replay-button">Walk it again</button>
+        </div>
+      </div>
+      <div class="overlay" id="pause-overlay" hidden>
+        <div class="overlay-card">
+          <h2>LANTERN DIMMED</h2>
+          <p>The maze waits. The clock is stopped.</p>
+          <button class="big-button" id="resume-button">Raise the lantern</button>
+        </div>
+      </div>
+    </div>
+
+    <aside id="side-panel">
+      <section class="parchment" id="map-card">
+        <h2>Keeper's parchment map</h2>
+        <div class="small">Ink appears only where your lantern has walked.</div>
+        <canvas id="map-canvas" width="300" height="228"></canvas>
+        <div id="map-legend"><span>&#9679; you</span><span>&#10022; beacon</span><span>&#9873; exit gate</span><span id="best-time">best —</span></div>
+      </section>
+      <section id="controls">
+        <div class="button-row" id="garden-row">
+          <button data-garden="0">Garden I</button>
+          <button data-garden="1">Garden II</button>
+          <button data-garden="2">Garden III</button>
+          <button id="new-maze-button">New maze</button>
+        </div>
+        <div class="button-row">
+          <button id="hint-button">Hint trail (+10s)</button>
+          <button id="pause-button">Pause</button>
+          <button id="restart-button">Restart</button>
+          <button id="sound-button">Sound: on</button>
+        </div>
+      </section>
+      <section id="how-to">
+        <b>How to walk.</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows step cell to cell;
+        click a stone path and the keeper pathfinds there. Step on a brazier to light it.
+        Dead ends cost time — watch the parchment fill and plan your route back.
+        <b>H</b> hint, <b>P</b> pause, <b>R</b> restart, <b>M</b> mute.
+      </section>
+    </aside>
+  </main>
+  <footer>three gardens, four beacons each — the gate only opens for a keeper who lights them all</footer>
+</div>
+<script type="module" src="src/main-game.js"></script>
+</body>
+</html>
